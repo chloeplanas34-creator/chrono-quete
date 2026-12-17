@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chrono-Quête — L'Aventure à Travers les Époques</title>
+<meta name="claude:search" content="Jeu d'aventure textuel où chaque partie tire au hasard une époque historique et un objet légendaire à retrouver. Les choix du joueur modifient l'histoire via des statistiques (courage, ruse, chance) et de l'énergie, menant à des fins différentes. On débloque des succès sauvegardés localement. Style livre dont vous êtes le héros / fiction interactive.">
+<style>
+  :root{
+    --bg:#0e0b16; --panel:#1a1527; --panel2:#221b33; --ink:#f3ecff; --mut:#a99fc4;
+    --accent:#ffcf5c; --accent2:#ff7a59; --good:#5ce08a; --bad:#ff6b7a; --line:#352b4d;
+    --era:#ffcf5c; --era2:#ff7a59;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:
+      radial-gradient(1200px 700px at 80% -10%, color-mix(in srgb,var(--era) 16%,transparent), transparent 60%),
+      radial-gradient(900px 600px at -10% 110%, color-mix(in srgb,var(--era2) 14%,transparent), transparent 60%),
+      var(--bg);
+    color:var(--ink); min-height:100vh;
+    display:flex; align-items:flex-start; justify-content:center;
+    padding:22px 14px 60px; transition:background .8s ease;
+  }
+  .wrap{width:100%;max-width:760px}
+  .brand{text-align:center;margin-bottom:16px}
+  .brand h1{font-size:clamp(26px,6vw,42px);letter-spacing:1px;
+    background:linear-gradient(90deg,var(--era),var(--era2));
+    -webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800}
+  .brand p{color:var(--mut);font-size:14px;margin-top:4px}
+
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid var(--line);border-radius:20px;padding:22px;
+    box-shadow:0 24px 60px rgba(0,0,0,.45)}
+
+  /* HUD */
+  .hud{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+  .hud .chip{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:10px 12px}
+  .chip .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+  .chip .v{font-size:15px;font-weight:700;margin-top:2px}
+  .stats{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+  .stat{flex:1;min-width:110px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .stat .top{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:6px}
+  .stat .bar{height:8px;background:#000;border-radius:99px;overflow:hidden}
+  .stat .fill{height:100%;border-radius:99px;transition:width .5s ease}
+  .energy .fill{background:linear-gradient(90deg,var(--good),#9df5c0)}
+  .courage .fill{background:linear-gradient(90deg,#ff7a59,#ffb199)}
+  .ruse .fill{background:linear-gradient(90deg,#6aa9ff,#a9cbff)}
+  .chance .fill{background:linear-gradient(90deg,#c58cff,#e6c9ff)}
+
+  .quest{background:color-mix(in srgb,var(--era) 10%,var(--panel));
+    border:1px solid color-mix(in srgb,var(--era) 40%,var(--line));
+    border-radius:14px;padding:12px 14px;margin-bottom:16px;font-size:14px}
+  .quest b{color:var(--era)}
+
+  .scene{font-size:17px;line-height:1.65;min-height:60px}
+  .scene .lead-in{color:var(--era);font-weight:700;display:block;margin-bottom:8px;font-size:13px;text-transform:uppercase;letter-spacing:1px}
+  .banner{border-radius:12px;padding:10px 14px;margin:14px 0;font-weight:600;font-size:14px;animation:pop .35s ease}
+  .banner.good{background:color-mix(in srgb,var(--good) 18%,transparent);border:1px solid var(--good);color:#bdfad3}
+  .banner.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);border:1px solid var(--bad);color:#ffc6cd}
+  .banner.info{background:color-mix(in srgb,var(--era) 15%,transparent);border:1px solid var(--era);color:var(--ink)}
+
+  .choices{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+  button.choice{
+    text-align:left;background:var(--panel);color:var(--ink);
+    border:1px solid var(--line);border-radius:14px;padding:14px 16px;
+    font-size:15px;cursor:pointer;transition:.18s;position:relative;line-height:1.4}
+  button.choice:hover{border-color:var(--era);transform:translateY(-2px);
+    box-shadow:0 10px 24px rgba(0,0,0,.35)}
+  button.choice .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;
+    border-radius:99px;margin-right:8px;vertical-align:middle}
+  .t-cour{background:#3a2016;color:#ffb199;border:1px solid #ff7a59}
+  .t-ruse{background:#16233a;color:#a9cbff;border:1px solid #6aa9ff}
+  .t-prud{background:#163a28;color:#9df5c0;border:1px solid #5ce08a}
+  .t-risk{background:#3a1622;color:#ffc6cd;border:1px solid #ff6b7a}
+
+  .btn{background:linear-gradient(90deg,var(--era),var(--era2));color:#1a1020;
+    border:none;border-radius:14px;padding:14px 20px;font-size:16px;font-weight:800;
+    cursor:pointer;transition:.18s;width:100%}
+  .btn:hover{filter:brightness(1.08);transform:translateY(-2px)}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:600}
+  .btn-row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .btn-row .btn{flex:1;min-width:140px}
+
+  .center{text-align:center}
+  .big-emoji{font-size:64px;margin:6px 0 10px;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
+  .muted{color:var(--mut)}
+  .final-title{font-size:clamp(22px,5vw,30px);font-weight:800;margin:4px 0 8px}
+
+  /* achievements */
+  .ach-wrap{margin-top:22px}
+  .ach-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .ach-head h3{font-size:16px}
+  .ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .ach{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;opacity:.45;transition:.3s}
+  .ach.on{opacity:1;border-color:var(--era);background:color-mix(in srgb,var(--era) 10%,var(--panel))}
+  .ach .e{font-size:22px}
+  .ach .n{font-size:13px;font-weight:700;margin-top:4px}
+  .ach .d{font-size:11px;color:var(--mut);margin-top:2px;line-height:1.3}
+
+  .collection{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .relic{background:var(--panel);border:1px solid var(--era);border-radius:10px;padding:6px 10px;font-size:13px}
+
+  /* toast */
+  #toasts{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;
+    display:flex;flex-direction:column;gap:8px;width:min(92vw,420px)}
+  .toast{background:linear-gradient(90deg,var(--era),var(--era2));color:#1a1020;
+    border-radius:14px;padding:12px 16px;font-weight:700;box-shadow:0 14px 34px rgba(0,0,0,.5);
+    display:flex;align-items:center;gap:10px;animation:pop .4s ease}
+  .toast .e{font-size:26px}
+  .toast small{display:block;font-weight:600;opacity:.8}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+  .fade{animation:fade .4s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .hidden{display:none!important}
+  .leads{display:flex;gap:6px;margin-top:6px}
+  .dot{width:12px;height:12px;border-radius:50%;background:#000;border:1px solid var(--line)}
+  .dot.on{background:var(--era);border-color:var(--era);box-shadow:0 0 10px var(--era)}
+</style>
+</head>
+<body>
+<div id="toasts"></div>
+<div class="wrap">
+  <div class="brand">
+    <h1>⏳ Chrono-Quête</h1>
+    <p>Une aventure différente à chaque voyage dans le temps</p>
+  </div>
+  <div class="card" id="screen"></div>
+</div>
+
+<script>
+/* ============ DONNÉES ============ */
+const ERAS = {
+  egypte:{nom:"l'Égypte Antique",emoji:"🏺",era:"#ffcf5c",era2:"#ff9f45",
+    lieu:"les rives brûlantes du Nil",
+    objets:["le Scarabée d'Or","le Masque de Pharaon","l'Amulette d'Anubis","le Papyrus des Morts","la Clé de la Grande Pyramide"]},
+  rome:{nom:"la Rome Antique",emoji:"🏛️",era:"#e8b04b",era2:"#c0443a",
+    lieu:"les forums bouillonnants de Rome",
+    objets:["le Laurier d'Or de César","le Glaive du Gladiateur","la Coupe des Dieux","le Sceau du Sénat","l'Aigle de la Légion"]},
+  moyenage:{nom:"le Moyen Âge",emoji:"🏰",era:"#9fb7ff",era2:"#6a7fd6",
+    lieu:"un royaume de donjons et de forêts",
+    objets:["l'Épée Excalibur","le Saint Graal","le Grimoire de Merlin","la Couronne Perdue","le Bouclier du Dragon"]},
+  pirates:{nom:"l'Âge d'Or de la Piraterie",emoji:"🏴‍☠️",era:"#4fd0c0",era2:"#2a7d9e",
+    lieu:"des îles tropicales et des mers déchaînées",
+    objets:["la Boussole Enchantée","le Médaillon Maudit","le Doublon d'Or","la Carte au Trésor","la Perle Noire"]},
+  farwest:{nom:"le Far West",emoji:"🤠",era:"#e0a35c",era2:"#9e5a2a",
+    lieu:"une ville poussiéreuse aux portes du désert",
+    objets:["la Pépite Géante","l'Étoile du Shérif","le Colt Légendaire","le Diamant du Saloon","la Carte de la Mine"]},
+  futur:{nom:"un Futur Lointain",emoji:"🚀",era:"#8be3ff",era2:"#8c6aff",
+    lieu:"une station orbitale aux confins de la galaxie",
+    objets:["le Cristal d'Énergie","le Noyau d'Antimatière","la Carte Stellaire","le Code de l'IA Ancienne","le Casque Quantique"]}
+};
+
+/* Chaque scène : texte + choix. Un choix peut donner une PISTE vers l'objet.
+   stat = compétence testée, diff = difficulté (0 = sûr). */
+const SCENES = {
+  egypte:[
+    {t:"La chaleur fait onduler l'horizon. Un vieux scribe te murmure qu'il sait où se cache {objet}, mais il exige quelque chose en retour.",
+     c:[{l:"Lui offrir ton eau précieuse",tag:"prud",stat:"ruse",diff:0,lead:true,
+         s:"Touché, il trace sur le sable la direction du temple caché.",f:""},
+        {l:"Le menacer pour qu'il parle",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Effrayé, il lâche l'information et file.",f:"Il hurle, des gardes accourent ! Tu fuis, le souffle court."},
+        {l:"Le suivre discrètement",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Tu le pistes jusqu'à une entrée dérobée. Parfait.",f:"Il te repère et sème dans la foule."}]},
+    {t:"Une tempête de sable t'enferme dans un tombeau oublié. Des hiéroglyphes luisent faiblement.",
+     c:[{l:"Déchiffrer les symboles",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Les signes révèlent un passage vers une salle secrète.",f:"Tu touches le mauvais glyphe : une herse s'abat près de toi !"},
+        {l:"Attendre la fin de la tempête",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Tu reprends des forces à l'abri.",f:""},
+        {l:"Forcer une porte scellée",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"La pierre cède ! Un trésor t'attend derrière.",f:"La porte résiste et tu te blesses à l'épaule."}]},
+    {t:"Au bord du Nil, un marchand rusé propose un marché : une carte contre une énigme résolue.",
+     c:[{l:"Relever le défi de l'énigme",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"« Correct ! » La carte mène droit vers {objet}.",f:"Mauvaise réponse. Il range sa carte en ricanant."},
+        {l:"Tenter de voler la carte",tag:"risk",stat:"ruse",diff:2,lead:true,
+         s:"Agile comme un chat, tu disparais avec la carte !",f:"Pris la main dans le sac, tu détales sous les cris."},
+        {l:"Refuser et explorer seul",tag:"cour",stat:"courage",diff:0,lead:false,
+         s:"Tu avances, confiant, vers l'inconnu.",f:""}]},
+    {t:"Un crocodile géant garde un pont de cordes au-dessus d'un ravin. De l'autre côté t'attend peut-être {objet}.",
+     c:[{l:"Traverser en courant",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Tu franchis le pont d'un sprint héroïque !",f:"Une corde cède, tu te rattrapes de justesse, épuisé."},
+        {l:"Distraire la bête avec un leurre",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Le crocodile mord à l'appât, la voie est libre.",f:"Le leurre rate, les mâchoires claquent tout près !"},
+        {l:"Chercher un autre chemin",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Un long détour, mais tu restes entier.",f:""}]}
+  ],
+  rome:[
+    {t:"Dans l'arène du Colisée, la foule rugit. Un gladiateur blessé te confie connaître la cachette de {objet}.",
+     c:[{l:"Combattre à ses côtés",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Victoire ! Reconnaissant, il te livre son secret.",f:"Le combat tourne mal, tu fuis l'arène couvert de poussière."},
+        {l:"Le soigner en coulisses",tag:"prud",stat:"ruse",diff:0,lead:true,
+         s:"Soigné, il te dessine le plan d'un temple caché.",f:""},
+        {l:"Parier sur lui auprès des foules",tag:"ruse",stat:"chance",diff:1,lead:false,
+         s:"Tes gains t'ouvrent bien des portes.",f:"Tu perds ta bourse, la soirée commence mal."}]},
+    {t:"Les thermes résonnent de complots. Un sénateur chuchote : {objet} serait caché sous le Sénat.",
+     c:[{l:"Écouter les conversations",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Tu surprends le mot de passe des catacombes.",f:"On te remarque, les regards se font soupçonneux."},
+        {l:"Te faire passer pour un noble",tag:"risk",stat:"ruse",diff:2,lead:true,
+         s:"Ton aplomb te vaut une invitation privée.",f:"Ton accent te trahit ! Un garde te fixe."},
+        {l:"Boire un coup et repartir",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Détendu, tu reprends des forces.",f:""}]},
+    {t:"Sur la Via Appia, des brigands bloquent la route vers la villa où dormirait {objet}.",
+     c:[{l:"Les affronter l'épée haute",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Ils déguerpissent devant ta fougue !",f:"Trop nombreux, tu bats en retraite, meurtri."},
+        {l:"Négocier un passage",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Quelques pièces et le chef te laisse passer, amusé.",f:"Ils raflent ta bourse et te chassent."},
+        {l:"Contourner par les champs",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Un détour boueux, mais sûr.",f:""}]},
+    {t:"Un oracle voilée te barre l'entrée d'un temple. « Réponds, voyageur, et {objet} sera à portée. »",
+     c:[{l:"Résoudre sa prophétie",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"« Sage réponse. » Les portes s'ouvrent en grinçant.",f:"Ton erreur fait trembler le sol. L'oracle disparaît."},
+        {l:"Offrir une offrande aux dieux",tag:"prud",stat:"chance",diff:0,lead:true,
+         s:"Les dieux sourient : un passage s'illumine.",f:""},
+        {l:"Forcer le passage",tag:"risk",stat:"courage",diff:2,lead:false,
+         s:"Tu entres en force, le cœur battant.",f:"Un piège antique se déclenche ! Tu bondis de côté."}]}
+  ],
+  moyenage:[
+    {t:"Dans une taverne enfumée, un ménestrel chante la légende de {objet}. Il connaît peut-être sa cachette.",
+     c:[{l:"Lui payer une tournée",tag:"prud",stat:"ruse",diff:0,lead:true,
+         s:"Entre deux chopes, il te confie la carte de son grand-père.",f:""},
+        {l:"Le défier à l'épée en duel amical",tag:"cour",stat:"courage",diff:1,lead:true,
+         s:"Beau joueur, il révèle l'emplacement au vainqueur : toi !",f:"Il te désarme en riant. Humiliant."},
+        {l:"Fouiller ses affaires en douce",tag:"risk",stat:"ruse",diff:2,lead:true,
+         s:"Tu dérobes un parchemin couvert d'indices.",f:"Il te surprend et te jette dehors !"}]},
+    {t:"Un pont-levis mène au donjon. Un garde en armure monte la garde devant la salle où brille {objet}.",
+     c:[{l:"Te déguiser en messager du roi",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"« Passez, messire ! » Le pont s'abaisse.",f:"Ton sceau est faux, il dégaine !"},
+        {l:"L'affronter en combat loyal",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Tu l'emportes et récupères la clé du donjon.",f:"Son armure te résiste, tu recules, essoufflé."},
+        {l:"Escalader la muraille de nuit",tag:"risk",stat:"chance",diff:1,lead:true,
+         s:"Dans l'ombre, tu te hisses jusqu'à une fenêtre.",f:"Une pierre se descelle, ta prise glisse !"}]},
+    {t:"Dans la forêt des Murmures, une sorcière propose un marché pour localiser {objet}.",
+     c:[{l:"Accepter son énigme",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"« Tu es plus malin qu'il n'y paraît. » Elle pointe l'est.",f:"Elle ricane : « Reviens quand tu seras prêt. »"},
+        {l:"Lui apporter une herbe rare",tag:"prud",stat:"chance",diff:0,lead:true,
+         s:"Ravie, elle t'offre une potion et un indice.",f:""},
+        {l:"Détruire son chaudron maudit",tag:"risk",stat:"courage",diff:2,lead:false,
+         s:"Tu brises la malédiction qui hantait la forêt !",f:"Un sortilège t'enveloppe, tu titubes hors du bois."}]},
+    {t:"Un dragon assoupi veille sur un trésor où pourrait reposer {objet}.",
+     c:[{l:"T'approcher sur la pointe des pieds",tag:"ruse",stat:"ruse",diff:2,lead:true,
+         s:"Sans un bruit, tu atteins le butin.",f:"Une pièce tombe... l'œil du dragon s'entrouvre !"},
+        {l:"Le réveiller et l'affronter",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Dans un combat épique, tu le contrains à fuir !",f:"Son souffle brûlant te force à battre en retraite."},
+        {l:"Chanter une berceuse ancienne",tag:"prud",stat:"chance",diff:1,lead:true,
+         s:"Le dragon ronronne, apaisé. Tu avances.",f:"Fausse note ! Le sol gronde sous ses pattes."}]}
+  ],
+  pirates:[
+    {t:"Au port, un vieux loup de mer borgne jure savoir où dort {objet}, au fond d'une crique secrète.",
+     c:[{l:"Lui offrir du rhum",tag:"prud",stat:"ruse",diff:0,lead:true,
+         s:"La langue déliée, il bredouille des coordonnées.",f:""},
+        {l:"L'engager dans ton équipage",tag:"cour",stat:"courage",diff:1,lead:true,
+         s:"Loyal, il devient ton guide vers la crique.",f:"Il exige une fortune que tu n'as pas."},
+        {l:"Lui voler sa carte",tag:"risk",stat:"ruse",diff:2,lead:true,
+         s:"Prestement, tu subtilises le vieux vélin.",f:"Son crochet te frôle, tu bats en retraite !"}]},
+    {t:"Une tempête secoue ton navire. L'île au trésor apparaît entre les éclairs.",
+     c:[{l:"Tenir la barre coûte que coûte",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Tu domptes la houle et accostes en héros !",f:"Une vague t'emporte le gouvernail, tu dérives."},
+        {l:"Attendre que ça se calme",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Ancré à l'abri, l'équipage reprend des forces.",f:""},
+        {l:"Lire les étoiles pour naviguer",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Les astres te guident vers une baie cachée.",f:"Les nuages masquent le ciel, tu perds le cap."}]},
+    {t:"Sur l'île, un rival au bandeau rouge convoite aussi {objet}. Il te propose un duel... ou une alliance.",
+     c:[{l:"Croiser le fer",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Tu le désarmes ! Il crache sa carte à tes pieds.",f:"Il t'entaille le bras, tu recules dans le sable."},
+        {l:"Proposer de partager le butin",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Méfiant mais tenté, il révèle la moitié du plan.",f:"Il feint d'accepter puis tente de te berner."},
+        {l:"Jouer la cachette aux dés",tag:"risk",stat:"chance",diff:1,lead:true,
+         s:"Double six ! L'indice est à toi.",f:"La chance t'abandonne, il ramasse la mise."}]},
+    {t:"Une grotte sous-marine abrite le trésor. L'eau monte vite entre les stalactites.",
+     c:[{l:"Plonger sans hésiter",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Tu ressurgis, {objet} presque à portée de main !",f:"Le courant te malmène, tu remontes à bout de souffle."},
+        {l:"Chercher un passage sec",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Tu repères une corniche qui contourne l'eau.",f:"Cul-de-sac ! L'eau te lèche déjà les bottes."},
+        {l:"Faire demi-tour prudemment",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Mieux vaut vivre pour piller un autre jour.",f:""}]}
+  ],
+  farwest:[
+    {t:"Au saloon, le barman essuie un verre. Pour un dollar, il te glisse une rumeur sur {objet}.",
+     c:[{l:"Payer pour l'info",tag:"prud",stat:"ruse",diff:0,lead:true,
+         s:"« Cherche du côté de la vieille mine... » souffle-t-il.",f:""},
+        {l:"Gagner au poker d'abord",tag:"ruse",stat:"chance",diff:1,lead:true,
+         s:"Carré d'as ! Tes gains délient les langues.",f:"Tu te fais plumer, les joueurs ricanent."},
+        {l:"Intimider la salle",tag:"risk",stat:"courage",diff:2,lead:false,
+         s:"Le silence se fait : on te respecte, désormais.",f:"Un cow-boy se lève, main sur l'étui..."}]},
+    {t:"Un duel au soleil de midi ! Un hors-la-loi garde le secret de {objet}.",
+     c:[{l:"Dégainer plus vite que l'éclair",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Ton Colt crache le premier. Il lève les mains.",f:"Il tire d'abord, tu plonges derrière un tonneau !"},
+        {l:"Le distraire par la ruse",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Pendant qu'il regarde ailleurs, tu le désarmes.",f:"Il flaire le piège et resserre sa prise."},
+        {l:"Proposer un marché honnête",tag:"prud",stat:"chance",diff:0,lead:true,
+         s:"Étonné, il accepte et te file un tuyau.",f:""}]},
+    {t:"Tu chevauches vers un canyon. Des bandits tendent une embuscade près de la piste de {objet}.",
+     c:[{l:"Foncer à cheval dans le tas",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Au galop, tu les disperses dans la poussière !",f:"Ton cheval se cabre, tu perds du terrain."},
+        {l:"Les semer dans le canyon",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Tu connais mieux le terrain qu'eux : disparu !",f:"Une impasse ! Ils resserrent l'étau."},
+        {l:"Te cacher et attendre la nuit",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"À la nuit tombée, la voie est libre.",f:""}]},
+    {t:"Dans la mine abandonnée, une charge de dynamite menace l'entrée de la salle au trésor.",
+     c:[{l:"Désamorcer la mèche",tag:"ruse",stat:"ruse",diff:2,lead:true,
+         s:"Mains sûres, tu coupes la mèche à temps !",f:"La mèche crépite ! Tu bondis à couvert."},
+        {l:"Faire sauter le passage",tag:"risk",stat:"courage",diff:1,lead:true,
+         s:"BOUM ! L'éboulis dégage le chemin vers {objet}.",f:"L'explosion t'ensevelit à moitié sous les gravats."},
+        {l:"Chercher un autre tunnel",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Un boyau étroit, mais tu passes.",f:""}]}
+  ],
+  futur:[
+    {t:"Sur la station orbitale, une IA de maintenance t'informe que {objet} est verrouillé dans le secteur interdit.",
+     c:[{l:"Pirater son protocole",tag:"ruse",stat:"ruse",diff:2,lead:true,
+         s:"Accès accordé. Les portes du secteur s'ouvrent.",f:"Alerte intrusion ! Des drones s'activent."},
+        {l:"Négocier avec l'IA",tag:"prud",stat:"ruse",diff:0,lead:true,
+         s:"« Requête acceptée, capitaine. » Elle te guide.",f:""},
+        {l:"Débrancher le système",tag:"risk",stat:"courage",diff:2,lead:false,
+         s:"Les lumières s'éteignent : tu avances dans le noir.",f:"Les sas se verrouillent en cascade autour de toi !"}]},
+    {t:"Une ceinture d'astéroïdes sépare ta navette de la station où dort {objet}.",
+     c:[{l:"Piloter à travers les rochers",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Slalom parfait ! Tu accostes sans une égratignure.",f:"Un impact secoue la coque, tu perds de l'altitude."},
+        {l:"Calculer une trajectoire sûre",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"L'ordinateur trace un couloir sûr. Impeccable.",f:"Erreur de calcul ! Manœuvre d'urgence."},
+        {l:"Attendre une fenêtre de tir",tag:"prud",stat:"chance",diff:0,lead:false,
+         s:"Patience : la voie se dégage d'elle-même.",f:""}]},
+    {t:"Un androïde gardien te barre le couloir menant à {objet}. Ses capteurs rougeoient.",
+     c:[{l:"Le court-circuiter",tag:"ruse",stat:"ruse",diff:1,lead:true,
+         s:"Une impulsion bien placée et il s'effondre.",f:"Il esquive ton attaque et sonne l'alarme."},
+        {l:"Le défier au combat",tag:"cour",stat:"courage",diff:2,lead:true,
+         s:"Tu le mets hors service après un duel acharné !",f:"Ses servomoteurs sont trop puissants, tu recules."},
+        {l:"Imiter un code d'autorisation",tag:"risk",stat:"chance",diff:1,lead:true,
+         s:"« Autorisation reconnue. » Il s'écarte.",f:"« Code invalide. » Ses bras se dressent."}]},
+    {t:"La salle centrale est en apesanteur, traversée de rayons laser. {objet} flotte au centre.",
+     c:[{l:"Te faufiler entre les lasers",tag:"ruse",stat:"ruse",diff:2,lead:true,
+         s:"Contorsionniste de l'espace, tu glisses au centre !",f:"Un rayon frôle ta combinaison, alarme stridente."},
+        {l:"Couper l'alimentation des lasers",tag:"cour",stat:"courage",diff:1,lead:true,
+         s:"Tu atteins le panneau : les lasers s'éteignent.",f:"Le panneau est piégé, une décharge te repousse."},
+        {l:"Utiliser un propulseur pour foncer",tag:"risk",stat:"chance",diff:1,lead:true,
+         s:"Plein gaz ! Tu traverses d'un trait.",f:"Trajectoire incontrôlée, tu rebondis sur une paroi."}]}
+  ]
+};
+
+const ACHIEVEMENTS = [
+  {id:"debut",e:"🎬",n:"Premier Voyage",d:"Terminer une aventure"},
+  {id:"collecteur",e:"🏆",n:"Chasseur de Reliques",d:"Récupérer l'objet d'une quête"},
+  {id:"explorateur",e:"🗺️",n:"Explorateur Temporel",d:"Visiter 3 époques différentes"},
+  {id:"maitre",e:"👑",n:"Maître du Temps",d:"Visiter les 6 époques"},
+  {id:"intact",e:"✨",n:"Sans une Égratignure",d:"Finir avec l'énergie au maximum"},
+  {id:"survivant",e:"💀",n:"Rescapé",d:"Gagner avec 1 ou 2 d'énergie"},
+  {id:"chanceux",e:"🍀",n:"Né sous une Bonne Étoile",d:"Réussir un pari très risqué"},
+  {id:"brave",e:"🦁",n:"Cœur de Lion",d:"Atteindre 6 en Courage"},
+  {id:"malin",e:"🦊",n:"Esprit Rusé",d:"Atteindre 6 en Ruse"},
+  {id:"collection",e:"💎",n:"Grand Collectionneur",d:"Récupérer 5 reliques différentes"},
+  {id:"parfait",e:"🌟",n:"Sans Faute",d:"Récupérer l'objet avec l'énergie max"},
+  {id:"perdu",e:"🕳️",n:"Héros Déchu",d:"Échouer une quête (énergie à 0)"}
+];
+
+/* ============ PERSISTANCE ============ */
+const SKEY="chrono_quete_v1";
+function loadSave(){
+  try{return JSON.parse(localStorage.getItem(SKEY))||{ach:[],eras:[],relics:[]}}
+  catch(e){return{ach:[],eras:[],relics:[]}}
+}
+function writeSave(s){try{localStorage.setItem(SKEY,JSON.stringify(s))}catch(e){}}
+let SAVE=loadSave();
+
+/* ============ ÉTAT DE JEU ============ */
+let G=null; // partie en cours
+
+function newGame(forcedEra){
+  const keys=Object.keys(ERAS);
+  const ek = forcedEra || keys[rand(keys.length)];
+  const era=ERAS[ek];
+  const objet=era.objets[rand(era.objets.length)];
+  // ordre aléatoire des scènes
+  const order=shuffle(SCENES[ek].map((_,i)=>i));
+  G={ek,objet,energy:10,maxE:10,courage:2,ruse:2,chance:2,
+     leads:0,needLeads:3,sceneQueue:order,step:0,phase:"play",lucky:false};
+  applyTheme(era);
+  recordEra(ek);
+  render();
+  snap();
+}
+
+function rand(n){return Math.floor(Math.random()*n)}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+
+function applyTheme(era){
+  document.documentElement.style.setProperty('--era',era.era);
+  document.documentElement.style.setProperty('--era2',era.era2);
+}
+
+/* ============ PROGRESSION DES SUCCÈS ============ */
+function recordEra(ek){
+  if(!SAVE.eras.includes(ek)){SAVE.eras.push(ek);writeSave(SAVE);}
+  if(SAVE.eras.length>=3) unlock("explorateur");
+  if(SAVE.eras.length>=6) unlock("maitre");
+}
+function recordRelic(name){
+  if(!SAVE.relics.includes(name)){SAVE.relics.push(name);writeSave(SAVE);}
+  if(SAVE.relics.length>=5) unlock("collection");
+}
+function unlock(id){
+  if(SAVE.ach.includes(id)) return;
+  SAVE.ach.push(id); writeSave(SAVE);
+  const a=ACHIEVEMENTS.find(x=>x.id===id);
+  toast(a.e,"Succès débloqué !",a.n);
+}
+
+/* ============ RENDU ============ */
+const screen=document.getElementById('screen');
+
+function hud(){
+  const era=ERAS[G.ek];
+  const sb=(cls,label,val,max)=>`<div class="stat ${cls}"><div class="top"><span>${label}</span><span>${val}${max?'/'+max:''}</span></div><div class="bar"><div class="fill" style="width:${Math.min(100,(val/(max||6))*100)}%"></div></div></div>`;
+  const dots=Array.from({length:G.needLeads},(_,i)=>`<div class="dot ${i<G.leads?'on':''}"></div>`).join('');
+  return `
+   <div class="hud">
+     <div class="chip"><div class="k">Époque</div><div class="v">${era.emoji} ${era.nom}</div></div>
+     <div class="chip"><div class="k">Pistes trouvées</div><div class="v"><span class="leads">${dots}</span></div></div>
+   </div>
+   <div class="quest">🎯 <b>Mission :</b> retrouver et rapporter <b>${G.objet}</b>, caché quelque part dans ${era.lieu}.</div>
+   <div class="stats">
+     ${sb('energy','⚡ Énergie',G.energy,G.maxE)}
+     ${sb('courage','🦁 Courage',G.courage)}
+     ${sb('ruse','🦊 Ruse',G.ruse)}
+     ${sb('chance','🍀 Chance',G.chance)}
+   </div>`;
+}
+
+function render(){
+  if(G.phase==="play") return renderScene();
+  if(G.phase==="final") return renderFinal();
+  if(G.phase==="end") return renderEnd();
+}
+
+function renderScene(){
+  const idx=G.sceneQueue[G.step % G.sceneQueue.length];
+  const sc=SCENES[G.ek][idx];
+  const txt=sc.t.replace(/{objet}/g,`<b style="color:var(--era)">${G.objet}</b>`);
+  const choices=sc.c.map((c,i)=>{
+    const tagName={cour:"Courage",ruse:"Ruse",prud:"Prudence",risk:"Risqué"}[c.tag];
+    return `<button class="choice" onclick="choose(${idx},${i})">
+       <span class="tag t-${c.tag}">${tagName}</span>${c.l}</button>`;
+  }).join('');
+  screen.innerHTML=hud()+`
+    <div class="scene fade"><span class="lead-in">Chapitre ${G.step+1}</span>${txt}</div>
+    <div class="choices">${choices}</div>`+achSection();
+}
+
+function choose(idx,ci){
+  const sc=SCENES[G.ek][idx];
+  const c=sc.c[ci];
+  const stat=G[c.stat];
+  // probabilité de réussite
+  let p;
+  if(c.diff===0){p=1;} // choix sûr
+  else{
+    const base=c.diff===1?0.45:0.25;
+    p=Math.min(0.92, base + stat*0.09 + G.chance*0.03);
+  }
+  const roll=Math.random();
+  const success = roll<=p;
+  const risky = (c.diff>=2) && p<0.5;
+
+  let banner="",bclass="info";
+  // Appliquer effets
+  if(success){
+    // gain de stat lié au choix
+    G[c.stat]=Math.min(6,G[c.stat]+1);
+    if(c.stat!=="chance" && Math.random()<0.3) G.chance=Math.min(6,G.chance+1);
+    if(c.lead){ G.leads++; banner=`✅ Réussite ! ${c.s} <br><b>Nouvelle piste découverte !</b>`; }
+    else { banner=`✅ ${c.s}`; }
+    bclass="good";
+    if(c.diff===0 && !c.lead){ G.energy=Math.min(G.maxE,G.energy+1); banner=`😌 ${c.s} (+1 énergie)`; }
+    if(risky){ G.lucky=true; unlock("chanceux"); banner=`🍀 Pari fou RÉUSSI ! ${c.s}`+(c.lead?`<br><b>Nouvelle piste !</b>`:""); }
+  }else{
+    const loss=c.diff===2?3:2;
+    G.energy=Math.max(0,G.energy-loss);
+    banner=`❌ Échec... ${c.f||"Les choses tournent mal."} <br><span class="muted">−${loss} énergie</span>`;
+    bclass="bad";
+  }
+  // succès de stats
+  if(G.courage>=6) unlock("brave");
+  if(G.ruse>=6) unlock("malin");
+
+  G.pendingBanner={banner,bclass};
+  G.step++;
+
+  // conditions de fin
+  if(G.energy<=0){ G.phase="end"; G.result="dead"; }
+  else if(G.leads>=G.needLeads){ G.phase="final"; }
+
+  render();
+  snap();
+  // scroll vers le banner après rendu
+  requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'smooth'}));
+}
+
+function renderFinal(){
+  const era=ERAS[G.ek];
+  const b=G.pendingBanner;
+  screen.innerHTML=hud()+
+    (b?`<div class="banner ${b.bclass}">${b.banner}</div>`:"")+`
+    <div class="scene fade center">
+      <span class="big-emoji">${era.emoji}</span>
+      <div class="final-title">La Confrontation Finale</div>
+      <p>Tu as rassemblé toutes les pistes ! Devant toi se dresse enfin le lieu secret
+      où repose <b style="color:var(--era)">${G.objet}</b>. Un dernier obstacle te sépare de la gloire...</p>
+    </div>
+    <div class="choices">
+      <button class="choice" onclick="finalAttempt('courage')"><span class="tag t-cour">Courage</span>T'emparer de l'objet par la force et la bravoure</button>
+      <button class="choice" onclick="finalAttempt('ruse')"><span class="tag t-ruse">Ruse</span>Déjouer le dernier piège par l'intelligence</button>
+      <button class="choice" onclick="finalAttempt('chance')"><span class="tag t-chance" style="background:#2a1d3a;color:#e6c9ff;border:1px solid #c58cff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-right:8px">Chance</span>Tenter le tout pour le tout et t'en remettre au destin</button>
+    </div>`+achSection();
+}
+
+function finalAttempt(stat){
+  const val=G[stat];
+  const p=Math.min(0.95, 0.35 + val*0.1 + (G.energy/G.maxE)*0.15);
+  const success=Math.random()<=p;
+  G.phase="end";
+  G.result=success?"win":"fail";
+  G.pendingBanner=null;
+  render();
+  snap();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function renderEnd(){
+  const era=ERAS[G.ek];
+  // succès de fin
+  unlock("debut");
+  let title,emoji,msg,cls;
+  if(G.result==="win"){
+    emoji="🏆"; cls="good"; title="QUÊTE ACCOMPLIE !";
+    msg=`Tu brandis <b style="color:var(--era)">${G.objet}</b> ! La légende retiendra ton nom à travers ${era.nom}.`;
+    unlock("collecteur");
+    recordRelic(G.objet);
+    if(G.energy>=G.maxE){ unlock("intact"); unlock("parfait"); }
+    else if(G.energy<=2){ unlock("survivant"); }
+  }else if(G.result==="fail"){
+    emoji="🌫️"; cls="bad"; title="SI PRÈS DU BUT...";
+    msg=`Le dernier obstacle a eu raison de toi. <b style="color:var(--era)">${G.objet}</b> t'échappe... pour cette fois.`;
+  }else{ // dead
+    emoji="💀"; cls="bad"; title="L'AVENTURE S'ARRÊTE ICI";
+    msg=`À bout de forces, tu dois abandonner ta quête de <b style="color:var(--era)">${G.objet}</b>.`;
+    unlock("perdu");
+  }
+  const score=(G.result==="win"?100:0)+G.energy*5+(G.courage+G.ruse+G.chance)*3+G.leads*10;
+  screen.innerHTML=`
+    <div class="scene center fade">
+      <span class="big-emoji">${emoji}</span>
+      <div class="final-title">${title}</div>
+      <div class="banner ${cls}" style="text-align:center">${msg}</div>
+      <p class="muted">Époque : ${era.emoji} ${era.nom} · Pistes : ${G.leads}/${G.needLeads} · Énergie restante : ${G.energy}/${G.maxE}</p>
+      <p style="margin-top:10px;font-size:20px;font-weight:800">Score : ${score}</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn" onclick="newGame()">🎲 Nouvelle aventure (époque au hasard)</button>
+      <button class="btn ghost" onclick="chooseEra()">🗺️ Choisir une époque</button>
+    </div>`+achSection();
+}
+
+/* ============ SECTION SUCCÈS & COLLECTION ============ */
+function achSection(){
+  const unlocked=SAVE.ach.length, total=ACHIEVEMENTS.length;
+  const cards=ACHIEVEMENTS.map(a=>{
+    const on=SAVE.ach.includes(a.id);
+    return `<div class="ach ${on?'on':''}"><div class="e">${on?a.e:'🔒'}</div>
+      <div class="n">${a.n}</div><div class="d">${a.d}</div></div>`;
+  }).join('');
+  const relics=SAVE.relics.length
+    ? `<div class="collection">${SAVE.relics.map(r=>`<div class="relic">${r}</div>`).join('')}</div>`
+    : `<p class="muted" style="margin-top:8px;font-size:13px">Aucune relique collectée pour l'instant.</p>`;
+  return `
+   <div class="ach-wrap">
+     <div class="ach-head"><h3>🏅 Succès (${unlocked}/${total})</h3>
+       <button class="btn ghost" style="width:auto;padding:8px 14px;font-size:13px" onclick="confirmReset()">Réinitialiser</button></div>
+     <div class="ach-grid">${cards}</div>
+     <div class="ach-head" style="margin-top:18px"><h3>💎 Reliques collectées (${SAVE.relics.length})</h3></div>
+     ${relics}
+   </div>`;
+}
+
+function confirmReset(){
+  screen.innerHTML=`<div class="scene center fade">
+    <span class="big-emoji">⚠️</span>
+    <div class="final-title">Tout effacer ?</div>
+    <p>Cela supprimera tous tes succès et toutes tes reliques collectées. Cette action est irréversible.</p>
+    <div class="btn-row">
+      <button class="btn" onclick="doReset()">Oui, tout effacer</button>
+      <button class="btn ghost" onclick="render()">Annuler</button>
+    </div></div>`;
+}
+function doReset(){
+  SAVE={ach:[],eras:[],relics:[]}; writeSave(SAVE);
+  toast("🧹","Données effacées","On repart de zéro !");
+  home();
+}
+
+/* ============ ÉCRANS D'ACCUEIL ============ */
+function home(){
+  G=null;
+  document.documentElement.style.setProperty('--era','#ffcf5c');
+  document.documentElement.style.setProperty('--era2','#ff7a59');
+  screen.innerHTML=`
+    <div class="scene center fade">
+      <span class="big-emoji">⏳</span>
+      <div class="final-title">Prêt·e pour le voyage ?</div>
+      <p class="muted" style="max-width:520px;margin:0 auto">
+        À chaque partie, le destin tire au sort une <b style="color:var(--era)">époque</b> et un
+        <b style="color:var(--era)">objet légendaire</b> à retrouver. Tes choix façonnent l'histoire,
+        affûtent tes talents (Courage, Ruse, Chance) et te rapprochent — ou t'éloignent — de la gloire.
+      </p>
+    </div>
+    <div class="btn-row">
+      <button class="btn" onclick="newGame()">🎲 Lancer une aventure au hasard</button>
+      <button class="btn ghost" onclick="chooseEra()">🗺️ Choisir mon époque</button>
+    </div>`+achSection();
+  snap();
+}
+
+function chooseEra(){
+  const keys=Object.keys(ERAS);
+  const cards=keys.map(k=>{
+    const e=ERAS[k];
+    return `<button class="choice" onclick="newGame('${k}')">
+      <span class="tag" style="background:color-mix(in srgb,${e.era} 25%,transparent);border:1px solid ${e.era};color:${e.era};font-size:18px;padding:2px 8px;border-radius:99px;margin-right:8px">${e.emoji}</span>
+      ${e.nom.charAt(0).toUpperCase()+e.nom.slice(1)}</button>`;
+  }).join('');
+  screen.innerHTML=`<div class="scene fade"><span class="lead-in">Destinations</span>
+    Choisis l'époque de ta prochaine quête. L'objet à retrouver, lui, restera une surprise...</div>
+    <div class="choices" style="margin-top:16px">${cards}</div>
+    <div class="btn-row"><button class="btn ghost" onclick="home()">← Retour</button></div>`+achSection();
+}
+
+/* ============ TOASTS ============ */
+function toast(e,title,sub){
+  const box=document.getElementById('toasts');
+  const t=document.createElement('div');
+  t.className='toast';
+  t.innerHTML=`<span class="e">${e}</span><div>${title}<small>${sub||''}</small></div>`;
+  box.appendChild(t);
+  setTimeout(()=>{t.style.transition='.4s';t.style.opacity='0';t.style.transform='translateY(-10px)';
+    setTimeout(()=>t.remove(),400)},2600);
+}
+
+/* ============ RÉ-AFFICHAGE BANNER EN JEU ============ */
+const _renderScene=renderScene;
+renderScene=function(){
+  _renderScene();
+  if(G.pendingBanner){
+    const b=G.pendingBanner;
+    const sc=screen.querySelector('.scene');
+    const bn=document.createElement('div');
+    bn.className=`banner ${b.bclass}`;
+    bn.innerHTML=b.banner;
+    sc.parentNode.insertBefore(bn,sc);
+    G.pendingBanner=null;
+  }
+};
+
+/* ============ SAUVEGARDE DE SESSION (claude.hot) ============ */
+function snap(){ try{ window.claude?.hot?.snapshot(()=>({G,SAVE})); }catch(e){} }
+function start(data){
+  if(data&&data.SAVE) SAVE=Object.assign({ach:[],eras:[],relics:[]},data.SAVE);
+  if(data&&data.G){
+    G=data.G;
+    try{applyTheme(ERAS[G.ek]);}catch(e){}
+    render();
+  }else{
+    home();
+  }
+}
+if(window.claude?.hot?.ready){ window.claude.hot.ready(start); } else { start(window.claude?.hot?.data||{}); }
+</script>
+</body>
+</html>
